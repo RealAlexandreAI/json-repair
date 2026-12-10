@@ -58,11 +58,26 @@ func (p *JSONParser) collectMultipleTopLevel(result any) any {
 			p.fail("multiple top-level JSON elements found in strict mode")
 			break
 		}
-		if c == '{' || c == '[' || c == '"' || c == '\'' || (c >= '0' && c <= '9') || c == '-' || c == '.' {
-			elem := p.parseJSON()
-			if elem != nil && elem != "" {
-				elements = append(elements, elem)
+		if c == '{' || c == '[' {
+			elements = append(elements, p.parseJSON())
+			continue
+		}
+		// Decode scalar fragments at their own offset, retaining null, empty strings and number precision.
+		if c == '"' || c == '-' || (c >= '0' && c <= '9') || c == 't' || c == 'f' || c == 'n' {
+			decoder := json.NewDecoder(strings.NewReader(p.container[p.index:]))
+			decoder.UseNumber()
+			var value any
+			if err := decoder.Decode(&value); err == nil {
+				p.index += int(decoder.InputOffset())
+				next, more := p.getByte(0)
+				if !more || isLiteralBoundary(next) || next == '{' || next == '[' {
+					elements = append(elements, value)
+				}
+				continue
 			}
+		}
+		if c == '\'' {
+			elements = append(elements, p.parseString())
 		} else {
 			p.index++
 		}
@@ -419,21 +434,24 @@ func (p *JSONParser) parseObject() map[string]any {
 // the array were lost during repair.
 //
 // Problem Example:
-//   Input:  {"items":[{"key":"value"}}}}],"size":50}
-//                              ^^^^
-//                              Extra '}' instead of ']'
-//   Before: {"items":[{"key":"value"}]}              // size lost!
-//   After:  {"items":[{"key":"value"}],"size":50}    // size preserved!
+//
+//	Input:  {"items":[{"key":"value"}}}}],"size":50}
+//	                           ^^^^
+//	                           Extra '}' instead of ']'
+//	Before: {"items":[{"key":"value"}]}              // size lost!
+//	After:  {"items":[{"key":"value"}],"size":50}    // size preserved!
 //
 // Solution:
-// 1. When encountering '}' in array context, use lookahead to determine if
-//    it should end the array (treat '}' as ']') or continue parsing.
-// 2. Check following characters:
-//    - If '}' is followed by '}' or ']', treat as array end
-//    - If '}' is followed by ',' or '{', array should continue
 //
-//	receiver p
-//	return []any
+//  1. When encountering '}' in array context, use lookahead to determine if
+//     it should end the array (treat '}' as ']') or continue parsing.
+//
+//  2. Check following characters:
+//     - If '}' is followed by '}' or ']', treat as array end
+//     - If '}' is followed by ',' or '{', array should continue
+//
+//     receiver p
+//     return []any
 func (p *JSONParser) parseArray() []any {
 	return p.parseArrayUntil(']')
 }
@@ -887,7 +905,7 @@ func (p *JSONParser) parseString() any {
 					continue
 				}
 			}
-			skipIssue18Logic:
+		skipIssue18Logic:
 
 			if doubledQuotes && p.container[p.index+1] == rStringDelimiter {
 

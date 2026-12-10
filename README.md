@@ -75,7 +75,7 @@ More cases are in [`jsonrepair_test.go`](jsonrepair_test.go). Object key order i
 | Function | Signature | Returns |
 | --- | --- | --- |
 | `RepairJSON` | `(src string) (string, error)` | Compact repaired JSON. |
-| `MustRepairJSON` | `(src string) string` | Same JSON, or `""` on error. Used by the CLI. |
+| `MustRepairJSON` | `(src string) string` | Same JSON, or `""` on error. |
 | `RepairValue` | `(src string) (any, error)` | Parsed Go value only. |
 | `RepairWithOptions` | `(src string, options RepairOptions) (RepairResult, error)` | `Value`, compact `JSON`, and `Log`. |
 | `RepairReader` | `(reader io.Reader, options RepairOptions) (RepairResult, error)` | Reads the whole reader, then repairs. |
@@ -171,7 +171,7 @@ jsonrepair -f input.json
 jsonrepair -v
 ```
 
-`-i` wins over `-f` when both are set and `-i` is non-empty. A missing file prints `[json-repair] invalid file path: ...` and does not exit non-zero. With no `-i` and no `-f`, the command prints nothing. `-v` prints `Version: ` plus the ldflags value, or `Version: dev` when unset. There is no stdin pipe mode.
+`-i` wins over `-f` when both are set and `-i` is non-empty. File and repair errors go to stderr and return a nonzero exit status. With no `-i` and no `-f`, the command prints nothing. `-v` prints `Version: ` plus the ldflags value, or `Version: dev` when unset. There is no stdin pipe mode.
 
 ## License
 

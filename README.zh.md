@@ -75,7 +75,7 @@ func main() {
 | 函数 | 签名 | 返回 |
 | --- | --- | --- |
 | `RepairJSON` | `(src string) (string, error)` | 紧凑的修复结果。 |
-| `MustRepairJSON` | `(src string) string` | 同样的 JSON；出错时返回 `""`。CLI 用这个。 |
+| `MustRepairJSON` | `(src string) string` | 同样的 JSON；出错时返回 `""`。 |
 | `RepairValue` | `(src string) (any, error)` | 只返回解析后的 Go 值。 |
 | `RepairWithOptions` | `(src string, options RepairOptions) (RepairResult, error)` | `Value`、紧凑 `JSON`、`Log`。 |
 | `RepairReader` | `(reader io.Reader, options RepairOptions) (RepairResult, error)` | 读完整个 reader 再修复。 |
@@ -171,7 +171,7 @@ jsonrepair -f input.json
 jsonrepair -v
 ```
 
-`-i` 和 `-f` 同时给出且 `-i` 非空时，用 `-i`。文件不存在时打印 `[json-repair] invalid file path: ...`，退出码仍是 0。没有 `-i` 也没有 `-f` 时不打印内容。`-v` 打印 `Version: ` 加 ldflags 注入的版本；未注入时是 `Version: dev`。没有 stdin 管道模式。
+`-i` 和 `-f` 同时给出且 `-i` 非空时，用 `-i`。读文件和修复失败时，错误写入 stderr，退出码非零。没有 `-i` 也没有 `-f` 时不打印内容。`-v` 打印 `Version: ` 加 ldflags 注入的版本；未注入时是 `Version: dev`。没有 stdin 管道模式。
 
 ## 许可证
 

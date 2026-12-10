@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -15,7 +16,10 @@ func Test_cliInner_v(t *testing.T) {
 
 	os.Args = append(os.Args, "-v")
 
-	rst := cliInner()
+	rst, err := cliInner()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !strings.Contains(rst, "Version") {
 		t.Errorf("-v ut error.")
@@ -30,7 +34,10 @@ func Test_cliInner_h(t *testing.T) {
 
 	os.Args = append(os.Args, "-h")
 
-	rst := cliInner()
+	rst, err := cliInner()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if rst != "" {
 		t.Errorf("-h ut error.")
@@ -46,7 +53,10 @@ func Test_cliInner_i(t *testing.T) {
 	os.Args = append(os.Args, "-i")
 	os.Args = append(os.Args, "{'employees':['John', 'Anna', ")
 
-	rst := cliInner()
+	rst, err := cliInner()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !jsonStringsEqual(rst, `{"employees":["John","Anna"]}`) {
 		t.Errorf("-i ut error.")
@@ -64,7 +74,10 @@ func Test_cliInner_f(t *testing.T) {
 	os.Args = append(os.Args, "-f")
 	os.Args = append(os.Args, tmpFile)
 
-	rst := cliInner()
+	rst, err := cliInner()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !jsonStringsEqual(rst, `{"employees":["John","Anna"]}`) {
 		t.Errorf("-i ut error.")
@@ -83,7 +96,10 @@ func Test_cliInner_i_f(t *testing.T) {
 	os.Args = append(os.Args, "-i")
 	os.Args = append(os.Args, "")
 
-	rst := cliInner()
+	rst, err := cliInner()
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	if !jsonStringsEqual(rst, `{"employees":["John","Anna"]}`) {
 		t.Errorf("-i ut error.")
@@ -127,4 +143,21 @@ func jsonStringsEqual(jsonStr1, jsonStr2 string) bool {
 	}
 
 	return reflect.DeepEqual(jsonObj, jsonObj2)
+}
+
+func TestCLIProcess(t *testing.T) {
+	bin := filepath.Join(t.TempDir(), "jsonrepair")
+	if logs, err := exec.Command("go", "build", "-o", bin, ".").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v: %s", err, logs)
+	}
+	cmd := exec.Command(bin, "-f", filepath.Join(t.TempDir(), "missing"))
+	out, err := cmd.Output()
+	exit, ok := err.(*exec.ExitError)
+	if !ok || exit.ExitCode() == 0 || len(exit.Stderr) == 0 || len(out) != 0 {
+		t.Fatalf("missing file: stdout=%q error=%v", out, err)
+	}
+	out, err = exec.Command(bin, "-i", "{} 7").Output()
+	if err != nil || string(out) != "[{},7]" {
+		t.Fatalf("valid input: stdout=%q error=%v", out, err)
+	}
 }

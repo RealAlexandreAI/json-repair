@@ -43,36 +43,41 @@ func printDefaults() {
 //
 //	@Description:
 func main() {
-	fmt.Print(cliInner())
+	out, err := cliInner()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+	fmt.Print(out)
 }
 
 // cliInner
 //
 //	Description:
 //	return string
-func cliInner() string {
+func cliInner() (string, error) {
 	flag.Parse()
 
 	if versionFlag {
 		if version == "" {
 			version = "dev"
 		}
-		return fmt.Sprintf("Version: %s", version)
+		return fmt.Sprintf("Version: %s", version), nil
 	} else if helpFlag {
 		printDefaults()
-		return ""
+		return "", nil
 	}
 
 	switch {
 	case input != "":
-		return jsonrepair.MustRepairJSON(input)
+		return jsonrepair.RepairJSON(input)
 	case file != "":
-		fi, err := os.ReadFile(file)
+		result, err := jsonrepair.RepairFile(file, jsonrepair.RepairOptions{})
 		if err != nil {
-			return fmt.Sprintf("[json-repair] invalid file path: %s", file)
+			return "", fmt.Errorf("[json-repair] %w", err)
 		}
-		return jsonrepair.MustRepairJSON(string(fi))
+		return result.JSON, nil
 	default:
-		return ""
+		return "", nil
 	}
 }

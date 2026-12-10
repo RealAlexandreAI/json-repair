@@ -382,6 +382,7 @@ func Test_RepairJSON(t *testing.T) {
 			in:   "[\u201citem1\u201d, \u201citem2\u201d]",
 			want: `["item1","item2"]`,
 		},
+		{in: `{"a":1} 7 true null "" -2.5`, want: `[{"a":1},7,true,null,"",-2.5]`},
 		// Upstream: multiple JSON values (test_multiple_jsons)
 		{
 			in:   `[]`,
