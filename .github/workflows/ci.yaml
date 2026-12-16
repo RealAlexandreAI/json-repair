@@ -21,6 +21,7 @@ concurrency:
 
 jobs:
   wake:
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -35,6 +36,7 @@ jobs:
   build:
     name: Build and test
     needs: wake
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: [self-hosted, instabox, instabox-usa]
     timeout-minutes: 15
     permissions:
