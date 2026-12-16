@@ -26,17 +26,16 @@ jobs:
   zizmor:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # First land: warn without permanently redding CI on residual findings.
-    continue-on-error: true
     permissions:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 1
+          persist-credentials: false
       - name: Run zizmor
-        uses: zizmorcore/zizmor-action@v0.9.2
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
         with:
           persona: regular
           min-severity: medium
