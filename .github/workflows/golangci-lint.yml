@@ -36,6 +36,45 @@ jobs:
     runs-on: [self-hosted, instabox, instabox-usa]
     timeout-minutes: 10
     steps:
+      - name: Reclaim obsolete Instabox runner caches
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          cleaned=0
+          for runner_root in "$HOME"/runners/*; do
+            [[ -f "$runner_root/.runner" && -d "$runner_root/_work" ]] || continue
+            if [[ -x "$runner_root/bin/Runner.Listener" && -L "$runner_root/bin" && -L "$runner_root/externals" ]]; then
+              bin_target="$(readlink -f -- "$runner_root/bin")"
+              externals_target="$(readlink -f -- "$runner_root/externals")"
+              for runtime in "$runner_root"/bin.* "$runner_root"/externals.*; do
+                [[ -d "$runtime" && ! -L "$runtime" ]] || continue
+                target="$(readlink -f -- "$runtime")"
+                [[ "$target" == "$bin_target" ]] && continue
+                [[ "$target" == "$externals_target" ]] && continue
+                in_use=0
+                for proc in /proc/[0-9]*/exe; do
+                  exe="$(readlink -f -- "$proc" 2>/dev/null || true)"
+                  if [[ "$exe" == "$target"/* ]]; then
+                    in_use=1
+                    break
+                  fi
+                done
+                [[ "$in_use" -eq 0 ]] || continue
+                rm -rf -- "$runtime"
+                cleaned=$((cleaned + 1))
+              done
+            fi
+            update="$runner_root/_work/_update"
+            if [[ -d "$update" ]] && ! pgrep -f -- "$runner_root/_work/_update.sh" >/dev/null 2>&1; then
+              rm -rf -- "$update"
+              cleaned=$((cleaned + 1))
+            fi
+            find "$runner_root/_diag" -maxdepth 1 -type f -name '*.log' -mtime +14 -delete 2>/dev/null || true
+          done
+          echo "instabox cleanup: removed $cleaned obsolete paths"
+          df -h "$HOME"
+
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
         with:
