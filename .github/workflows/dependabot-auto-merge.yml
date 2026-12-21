@@ -1,19 +1,168 @@
 name: Dependabot auto-merge
 
+# Merges a Dependabot pull request only after the checks its PR lane runs are
+# green, and only for a patch/minor update. A major bump, a failed check, or a
+# check that never reports leaves the PR open for a person.
+#
+# There is no branch protection on main (the private repositories are on a
+# free plan where GitHub refuses it; the public ones do not use it), and
+# GitHub's own auto-merge is unavailable on private repositories for the same
+# reason, so the wait lives in this workflow.
+#
+# The wait names the checks instead of reading "nothing is pending": a head
+# whose workflow run has not been created yet reports an empty set, which a
+# naive predicate reads as success. A name ending in " (" matches the matrix
+# job's "name (variant)" check runs.
+#
+# A GITHUB_TOKEN merge does not fire push workflows, so the main-branch lane
+# is dispatched after the merge. That dispatch is what uploads a Worker
+# version, tags a release, or runs the post-merge test sweep.
 on:
   pull_request:
 
-permissions:
-  contents: write
-  pull-requests: write
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   dependabot:
     runs-on: ubuntu-latest
+    # The pull request author is the fact behind "Dependabot opened this";
+    # github.actor is whoever triggered the latest event and is spoofable.
     if: github.event.pull_request.user.login == 'dependabot[bot]'
+    timeout-minutes: 45
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      actions: write
     steps:
-      - name: Auto-merge Dependabot PR
-        run: gh pr merge --squash --delete-branch "$PR_URL"
+      - name: Read update type
+        id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # patch/minor only. A major bump (including a major security fix) waits for
+      # a person. alert-state is not consulted: it needs alert-lookup plus a PAT,
+      # and these repositories only have GITHUB_TOKEN.
+      - name: Wait for the checks
+        if: >-
+          steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -euo pipefail
+          required=('Build and test' 'Formula' 'lint')
+          # Thirty minutes covers the whole PR lane on these runners; the loop
+          # exits as soon as every named check is green, so the ceiling only
+          # bounds a run that never reports at all.
+          deadline=$((SECONDS + 1800))
+          while :; do
+            # `gh pr checks` exits non-zero when any check is not green, but
+            # still writes the JSON to stdout; keep it. A PR with no check runs
+            # yet is an empty array, which leaves every required name missing.
+            json="$(gh pr checks "$PR_URL" --json name,state 2>/dev/null || true)"
+            json="${json:-[]}"
+            missing=()
+            failed=()
+            for name in "${required[@]}"; do
+              if [[ "$name" == *" (" ]]; then
+                hits="$(jq -r --arg n "$name" '.[] | select(.name | startswith($n)) | .state' <<<"$json")"
+              else
+                hits="$(jq -r --arg n "$name" '.[] | select(.name == $n) | .state' <<<"$json")"
+              fi
+              if [ -z "$hits" ]; then
+                missing+=("$name")
+                continue
+              fi
+              while IFS= read -r state; do
+                case "$state" in
+                  SUCCESS|SKIPPED|NEUTRAL) ;;
+                  PENDING|QUEUED|IN_PROGRESS|EXPECTED) missing+=("$name") ;;
+                  *) failed+=("$name:$state") ;;
+                esac
+              done <<<"$hits"
+            done
+            # Any other check that failed also leaves the PR for a person: a
+            # lane this job does not wait on can still be a real signal. This
+            # job's own check is excluded, or a re-run would read the previous
+            # attempt's failure as an unrelated one.
+            req_json="$(jq -cn '$ARGS.positional' --args "${required[@]}")"
+            other="$(jq -r --argjson want "$req_json" '
+              .[] | select(.name != "dependabot") as $c
+              | select(([$want[] | select(. as $w | $c.name == $w or (($w | endswith(" (")) and ($c.name | startswith($w))))] | length) == 0)
+              | "\($c.name)\t\($c.state)"' <<<"$json")"
+            while IFS=$'\t' read -r name state; do
+              [ -z "$name" ] && continue
+              case "$state" in
+                SUCCESS|SKIPPED|NEUTRAL) ;;
+                PENDING|QUEUED|IN_PROGRESS|EXPECTED) missing+=("$name") ;;
+                *) failed+=("$name:$state") ;;
+              esac
+            done <<<"$other"
+            if [ "${#failed[@]}" -gt 0 ]; then
+              echo "::error::A check did not succeed: ${failed[*]}"
+              exit 1
+            fi
+            if [ "${#missing[@]}" -eq 0 ]; then
+              echo "All required checks passed."
+              break
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Timed out waiting for: ${missing[*]}"
+              exit 1
+            fi
+            sleep 15
+          done
+
+      - name: Squash-merge
+        if: >-
+          steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # A re-run of a job whose merge already landed must not turn red.
+          if [ "$(gh pr view "$PR_URL" --json state -q .state)" = "MERGED" ]; then
+            echo "already merged"
+            exit 0
+          fi
+          # Do not pass --delete-branch: without a workspace checkout, gh
+          # shells out to git and can fail the merge before the API call. The
+          # exit code cannot decide either way, because a non-zero exit can
+          # follow a merge that landed; the pull request state does.
+          gh pr merge --squash --match-head-commit "$PR_HEAD_SHA" "$PR_URL" || true
+          for _ in 1 2 3 4 5 6; do
+            state="$(gh pr view "$PR_URL" --json state -q .state)"
+            if [ "$state" = "MERGED" ]; then
+              break
+            fi
+            sleep 2
+          done
+          if [ "$state" != "MERGED" ]; then
+            echo "::error::the pull request is $state, not merged"
+            exit 1
+          fi
+
+      # GITHUB_TOKEN merges do not fire push workflows; dispatch the main-branch
+      # lane after the merge. A dispatch that cannot be made warns instead of
+      # painting a merged PR red: a red dependabot check means a person must look.
+      - name: Kick the main lane
+        if: >-
+          steps.meta.outputs.update-type == 'version-update:semver-patch' ||
+          steps.meta.outputs.update-type == 'version-update:semver-minor'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh workflow run 'CI' --repo "$GITHUB_REPOSITORY" --ref 'main' || true
+          gh workflow run 'golangci-lint' --repo "$GITHUB_REPOSITORY" --ref 'main' || true
+          gh workflow run 'Scorecard' --repo "$GITHUB_REPOSITORY" --ref 'main' || true
