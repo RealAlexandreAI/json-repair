@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Keep valid JSON unchanged when a string holds a code fence or full-width
+  punctuation.
+
 ## v0.0.18
 
 ### Added
