@@ -439,6 +439,23 @@ func Test_RepairJSON(t *testing.T) {
 	}
 }
 
+// Valid JSON must keep its string content, even if it looks like something to repair.
+func TestRepairJSONKeepsValidJSON(t *testing.T) {
+	for _, in := range []string{
+		"{\"answer\":\"Run:\\n```sh\\nls\\n```\\nDone.\",\"ok\":true}",
+		"[\"```\",1]",
+		"{\"text\":\"你好，世界：｛a｝\"}",
+	} {
+		got, err := RepairJSON(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != in {
+			t.Errorf("RepairJSON() = %v, want %v", got, in)
+		}
+	}
+}
+
 // jsonStringsEqual
 //
 //	Description:

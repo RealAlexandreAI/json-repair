@@ -1,6 +1,7 @@
 package jsonrepair
 
 import (
+	"encoding/json"
 	"strings"
 	"unicode/utf8"
 )
@@ -17,7 +18,14 @@ import (
 // literal quote characters (e.g. URLs with embedded quotes). Instead,
 // the parser itself recognizes curly/typographic quotes as string
 // delimiters on the fly.
+//
+// Input that is already valid JSON is returned as is, because these variations
+// can only be content of its strings.
 func normalizeInput(src string) string {
+	if json.Valid([]byte(src)) {
+		return src
+	}
+
 	// Step 1: Normalize full-width structural characters
 	src = normalizePunctuation(src)
 
