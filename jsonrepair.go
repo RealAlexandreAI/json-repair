@@ -471,6 +471,9 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 	for b && c != closing {
 
 		p.skipWhitespaces()
+		if c, b = p.getByte(0); b && c == closing {
+			break
+		}
 
 		// PR #21: When encountering '}' in array context, determine if it should end the array
 		// This fixes errors like "...}}}}]," (extra '}' instead of ']')
@@ -519,13 +522,11 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 			}
 		}
 
+		startIndex := p.index
 		value := p.parseJSON()
 
-		if value == nil || value == "" {
-			break
-		}
-
-		if tc, ok := value.(string); ok && tc == "" {
+		// An empty value ends the array, unless it is a quoted empty string
+		if value == "" && !p.closedQuoteSince(startIndex) {
 			break
 		}
 
@@ -579,6 +580,12 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 	p.index++
 	p.resetMarker()
 	return rst
+}
+
+// closedQuoteSince reports whether the text from start up to the current
+// position begins and ends with two separate quotes.
+func (p *JSONParser) closedQuoteSince(start int) bool {
+	return p.index-start >= 2 && isQuoteByte(p.container[start]) && isQuoteByte(p.container[p.index-1])
 }
 
 // parseString
@@ -661,6 +668,22 @@ func (p *JSONParser) parseString() any {
 	if b && c == lStringDelimiter {
 		i := 1
 		nextC, nextB := p.getByte(i)
+		// Skip all whitespace characters (space, newline, tab, etc.)
+		for nextB && unicode.IsSpace(rune(nextC)) {
+			i++
+			nextC, nextB = p.getByte(i)
+		}
+
+		// Fix for Issue #19: properly handle empty strings followed by structural characters
+		if nextB && bytes.IndexByte([]byte{',', ']', '}'}, nextC) != -1 {
+			// This is an empty string, skip the closing quote and return
+			p.index++
+			return ""
+		}
+		hasMore := nextB
+
+		i = 1
+		nextC, nextB = p.getByte(i)
 		for nextB && nextC != rStringDelimiter {
 			i++
 			nextC, nextB = p.getByte(i)
@@ -674,23 +697,8 @@ func (p *JSONParser) parseString() any {
 				return ""
 			}
 			p.index++
-		} else {
-			i = 1
-			nextC, nextB = p.getByte(i)
-			// Skip all whitespace characters (space, newline, tab, etc.)
-			for nextB && unicode.IsSpace(rune(nextC)) {
-				i++
-				nextC, nextB = p.getByte(i)
-			}
-
-			// Fix for Issue #19: properly handle empty strings followed by structural characters
-			if nextB && bytes.IndexByte([]byte{',', ']', '}'}, nextC) != -1 {
-				// This is an empty string, skip the closing quote and return
-				p.index++
-				return ""
-			} else if nextB && bytes.IndexByte([]byte{',', ']', '}'}, nextC) == -1 {
-				p.index++
-			}
+		} else if hasMore {
+			p.index++
 		}
 	}
 

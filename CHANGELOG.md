@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Keep `null` and empty strings in arrays, and the items after them, when the
+  input needs repair.
 - Keep valid JSON unchanged when a string holds a code fence or full-width
   punctuation.
 - Decode `\uXXXX` and `\f` escapes, and escapes at the start of a string, when

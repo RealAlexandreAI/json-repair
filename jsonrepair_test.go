@@ -439,6 +439,35 @@ func Test_RepairJSON(t *testing.T) {
 	}
 }
 
+// The trailing commas make the input invalid, so the parser has to read the arrays.
+func TestRepairJSONKeepsEmptyArrayItems(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"null", `{"scores":[1,null,3],"b":2,}`, `{"scores":[1,null,3],"b":2}`},
+		{"python none", `["a", None, 'b']`, `["a",null,"b"]`},
+		{"empty string", `{"row":["x","","y"],"b":1,}`, `{"row":["x","","y"],"b":1}`},
+		{"repeated empty strings", `{"row":["","",""],"b":"",}`, `{"row":["","",""],"b":""}`},
+		{"single quotes", `['','a',]`, `["","a"]`},
+		{"nested", `[[null],[""],]`, `[[null],[""]]`},
+		{"spaces only", "{\"a\":[\n ],\"b\":1,}", `{"a":[],"b":1}`},
+		{"cut off after a quote", `["a","`, `["a"]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // Valid JSON must keep its string content, even if it looks like something to repair.
 func TestRepairJSONKeepsValidJSON(t *testing.T) {
 	for _, in := range []string{
