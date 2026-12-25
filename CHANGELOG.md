@@ -6,6 +6,8 @@
 
 - Keep valid JSON unchanged when a string holds a code fence or full-width
   punctuation.
+- Decode `\uXXXX` and `\f` escapes, and escapes at the start of a string, when
+  the input needs repair.
 
 ## v0.0.18
 

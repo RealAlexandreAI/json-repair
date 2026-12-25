@@ -456,6 +456,38 @@ func TestRepairJSONKeepsValidJSON(t *testing.T) {
 	}
 }
 
+// The trailing commas make the input invalid, so the parser has to decode the strings.
+func TestRepairJSONDecodesEscapes(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"unicode escape", `{"city":"Z\u00fcrich",}`, `{"city":"Zürich"}`},
+		{"unicode escapes only", `{"text":"\u4f60\u597d",}`, `{"text":"你好"}`},
+		{"surrogate pair", `{"text":"ok \ud83d\ude00!",}`, `{"text":"ok 😀!"}`},
+		{"lone surrogate", `{"text":"a\ud83d\u4f60",}`, `{"text":"a�你"}`},
+		{"escaped quote", `{"text":"say \u0022hi\u0022, ok",}`, `{"text":"say \"hi\", ok"}`},
+		{"unicode escape in key", `{"\u00fcber":1,}`, `{"über":1}`},
+		{"form feed", `{"text":"a\fb",}`, `{"text":"a\fb"}`},
+		{"newline at start", `{"text":"\nhi",}`, `{"text":"\nhi"}`},
+		{"quote at start", `{"text":"\"hi\" she said",}`, `{"text":"\"hi\" she said"}`},
+		{"backslash at start", `{"text":"\\new",}`, `{"text":"\\new"}`},
+		{"incomplete unicode escape", `{"text":"a\u12",}`, `{"text":"au12"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // jsonStringsEqual
 //
 //	Description:

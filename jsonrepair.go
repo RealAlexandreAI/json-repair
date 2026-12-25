@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -753,7 +754,7 @@ func (p *JSONParser) parseString() any {
 
 		c, b = p.getByte(0)
 
-		if len(rst) > 1 && rst[len(rst)-1] == '\\' {
+		if len(rst) > 0 && rst[len(rst)-1] == '\\' {
 
 			rst = rst[:len(rst)-1]
 			if !b {
@@ -763,13 +764,18 @@ func (p *JSONParser) parseString() any {
 				continue
 			}
 
-			if bytes.IndexByte([]byte{rStringDelimiter, 't', 'n', 'r', 'b', '\\'}, c) != -1 {
+			if r, size := p.unicodeEscape(); size > 0 {
+				rst = utf8.AppendRune(rst, r)
+				p.index += size
+				c, b = p.getByte(0)
+			} else if bytes.IndexByte([]byte{rStringDelimiter, 't', 'n', 'r', 'b', 'f', '\\'}, c) != -1 {
 
 				escapeSeqs := map[byte]byte{
 					't': '\t',
 					'n': '\n',
 					'r': '\r',
 					'b': '\b',
+					'f': '\f',
 				}
 
 				if ce, ok := escapeSeqs[c]; ok {
@@ -1230,6 +1236,40 @@ func (p *JSONParser) parseJSONLLMBlock() any {
 		i++
 	}
 	return nil
+}
+
+// unicodeEscape decodes the uXXXX escape at the current position, just after
+// its backslash, and joins a surrogate pair into one rune. The returned size is
+// the number of bytes to skip, or 0 if there is no complete escape here.
+func (p *JSONParser) unicodeEscape() (rune, int) {
+	first, ok := p.hexEscape(0)
+	if !ok {
+		return 0, 0
+	}
+	if utf16.IsSurrogate(first) {
+		if c, b := p.getByte(5); b && c == '\\' {
+			if second, ok := p.hexEscape(6); ok {
+				if r := utf16.DecodeRune(first, second); r != unicode.ReplacementChar {
+					return r, 11
+				}
+			}
+		}
+	}
+	// AppendRune writes U+FFFD for a lone surrogate, as encoding/json does.
+	return first, 5
+}
+
+// hexEscape reads the uXXXX sequence at the given offset.
+func (p *JSONParser) hexEscape(offset int) (rune, bool) {
+	start := p.index + offset
+	if start+5 > len(p.container) || p.container[start] != 'u' {
+		return 0, false
+	}
+	value, err := strconv.ParseUint(p.container[start+1:start+5], 16, 16)
+	if err != nil {
+		return 0, false
+	}
+	return rune(value), true
 }
 
 // currentChar
