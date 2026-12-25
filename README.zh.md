@@ -11,7 +11,7 @@
 
 <img src="images/logo.png" alt="json-repair logo" width="80" height="80">
 
-Go 库，附带一个小 CLI。模块路径是 `github.com/RealAlexandreAI/json-repair`，Go 1.21，没有第三方依赖。它是 [json_repair](https://github.com/mangiucugna/json_repair) 的 Go 移植。最新 tag：[v0.0.18](https://github.com/RealAlexandreAI/json-repair/releases/tag/v0.0.18)。
+Go 库，附带一个小 CLI。模块路径是 `github.com/RealAlexandreAI/json-repair`，Go 1.21，没有第三方依赖。它是 [json_repair](https://github.com/mangiucugna/json_repair) 的 Go 移植。最新 tag：[v0.0.20](https://github.com/RealAlexandreAI/json-repair/releases/tag/v0.0.20)。
 
 `RepairJSON` 和 `MustRepairJSON` 返回紧凑 JSON 字符串。需要解析后的值、修复日志、严格模式、流式未完成字符串，或按 schema 修复时，用 `RepairWithOptions`。
 

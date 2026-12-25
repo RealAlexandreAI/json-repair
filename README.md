@@ -11,7 +11,7 @@ Repair malformed JSON from LLM output into compact, valid JSON.
 
 <img src="images/logo.png" alt="json-repair logo" width="80" height="80">
 
-A Go library and a small CLI. The module is `github.com/RealAlexandreAI/json-repair`, Go 1.21, with no third-party dependencies. It is a Go port of [json_repair](https://github.com/mangiucugna/json_repair). Latest tagged release: [v0.0.18](https://github.com/RealAlexandreAI/json-repair/releases/tag/v0.0.18).
+A Go library and a small CLI. The module is `github.com/RealAlexandreAI/json-repair`, Go 1.21, with no third-party dependencies. It is a Go port of [json_repair](https://github.com/mangiucugna/json_repair). Latest tagged release: [v0.0.20](https://github.com/RealAlexandreAI/json-repair/releases/tag/v0.0.20).
 
 `RepairJSON` and `MustRepairJSON` always return a compact JSON string. `RepairWithOptions` is the entry point when you need the parsed value, a repair log, strict mode, stream-stable partial strings, or schema-guided repair.
 
