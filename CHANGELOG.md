@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Keep empty strings that end a parenthesised tuple, and empty strings nested
+  in parentheses inside arrays, when the input needs repair.
 - Keep `null` and empty strings in arrays, and the items after them, when the
   input needs repair.
 - Keep valid JSON unchanged when a string holds a code fence or full-width

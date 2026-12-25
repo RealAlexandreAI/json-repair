@@ -525,8 +525,8 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 		startIndex := p.index
 		value := p.parseJSON()
 
-		// An empty value ends the array, unless it is a quoted empty string
-		if value == "" && !p.closedQuoteSince(startIndex) {
+		// An empty value ends the array, unless it is a quoted or parenthesised empty string
+		if value == "" && !p.emptyStringValueAt(startIndex) {
 			break
 		}
 
@@ -582,10 +582,16 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 	return rst
 }
 
-// closedQuoteSince reports whether the text from start up to the current
-// position begins and ends with two separate quotes.
-func (p *JSONParser) closedQuoteSince(start int) bool {
-	return p.index-start >= 2 && isQuoteByte(p.container[start]) && isQuoteByte(p.container[p.index-1])
+// emptyStringValueAt reports whether the text from start up to the current
+// position is an empty string, either quoted or wrapped in parentheses.
+func (p *JSONParser) emptyStringValueAt(start int) bool {
+	if p.index-start < 2 {
+		return false
+	}
+	if isQuoteByte(p.container[start]) {
+		return isQuoteByte(p.container[p.index-1])
+	}
+	return p.container[start] == '('
 }
 
 // parseString
@@ -675,7 +681,7 @@ func (p *JSONParser) parseString() any {
 		}
 
 		// Fix for Issue #19: properly handle empty strings followed by structural characters
-		if nextB && bytes.IndexByte([]byte{',', ']', '}'}, nextC) != -1 {
+		if nextB && isStringBoundary(nextC) {
 			// This is an empty string, skip the closing quote and return
 			p.index++
 			return ""
@@ -1163,6 +1169,12 @@ func (p *JSONParser) parseBooleanOrNull() any {
 
 func isLiteralBoundary(c byte) bool {
 	return unicode.IsSpace(rune(c)) || bytes.IndexByte([]byte{',', ')', ']', '}'}, c) != -1
+}
+
+// isStringBoundary reports whether c can terminate a string value: a comma or
+// the closing bracket of the surrounding array, object or parenthesised tuple.
+func isStringBoundary(c byte) bool {
+	return bytes.IndexByte([]byte{',', ')', ']', '}'}, c) != -1
 }
 
 func (p *JSONParser) commaStartsObjectMember() bool {

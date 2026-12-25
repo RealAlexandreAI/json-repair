@@ -468,6 +468,39 @@ func TestRepairJSONKeepsEmptyArrayItems(t *testing.T) {
 	}
 }
 
+// A parenthesised tuple must not swallow its closing parenthesis into a
+// trailing empty string, and an empty string nested in parentheses must
+// survive inside an array.
+func TestRepairJSONKeepsEmptyStringBeforeParen(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"single value", `(1, "")`, `[1,""]`},
+		{"after null", `(1, null, "")`, `[1,null,""]`},
+		{"only value", `("")`, `""`},
+		{"with content", `("a", "")`, `["a",""]`},
+		{"single quotes", `(1, '')`, `[1,""]`},
+		{"whitespace", "(1, \"\" )", `[1,""]`},
+		{"nested tuple", `(1, (2, ""))`, `[1,[2,""]]`},
+		{"object value", `{"a": (1, "")}`, `{"a":[1,""]}`},
+		{"array item", "[1, (\"\")]", `[1,""]`},
+		{"array trailing", `[(""), 1]`, `["",1]`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // Valid JSON must keep its string content, even if it looks like something to repair.
 func TestRepairJSONKeepsValidJSON(t *testing.T) {
 	for _, in := range []string{
