@@ -1131,8 +1131,8 @@ func (p *JSONParser) parseNumber() any {
 
 	isArray := p.getMarker() == "array"
 
-	for b && bytes.IndexByte(numberChars, c) != -1 &&
-		(c != ',' || !isArray) {
+	for b && (bytes.IndexByte(numberChars, c) != -1 && (c != ',' || !isArray) ||
+		c == '+' && len(rst) > 0 && (rst[len(rst)-1] == 'e' || rst[len(rst)-1] == 'E')) {
 		rst = append(rst, c)
 		p.index++
 		c, b = p.getByte(0)
@@ -1154,15 +1154,24 @@ func (p *JSONParser) parseNumber() any {
 	case bytes.IndexByte(rst, '.') != -1,
 		bytes.IndexByte(rst, 'e') != -1,
 		bytes.IndexByte(rst, 'E') != -1:
-		r, _ := strconv.ParseFloat(string(rst), 32)
-		return r
+		if r, err := strconv.ParseFloat(string(rst), 64); err == nil {
+			return r
+		}
 	case string(rst) == "-":
 		// Avoid infinite recursion by returning 0 instead
 		return 0
+	default:
+		if r, err := strconv.Atoi(string(rst)); err == nil {
+			return r
+		}
 	}
 
-	r, _ := strconv.Atoi(string(rst))
-	return r
+	if json.Valid(rst) {
+		// Too large for int or float64, so keep the digits.
+		return json.Number(rst)
+	}
+	// Not a number after all, such as 2024-01-02.
+	return string(rst)
 }
 
 // parseBooleanOrNull

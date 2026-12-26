@@ -6,6 +6,9 @@
 
 - Repair a missing comma between a string value and the next member, instead of
   adding that member to the string.
+- Keep the precision of decimals and large integers, read exponents such as
+  `1e+3`, and keep text such as `2024-01-02` as a string instead of `0`, when
+  the input needs repair.
 
 ## v0.0.20
 
