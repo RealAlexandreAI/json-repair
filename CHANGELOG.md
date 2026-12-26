@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Fixed
+
+- Repair a missing comma between a string value and the next member, instead of
+  adding that member to the string.
+
 ## v0.0.20
 
 ### Fixed
