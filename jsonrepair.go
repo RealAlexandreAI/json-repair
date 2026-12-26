@@ -817,6 +817,11 @@ func (p *JSONParser) parseString() any {
 					nextC, nextB = p.getByte(i)
 				}
 
+				// A missing comma: the next member starts right after this quote
+				if nextB && nextC == rStringDelimiter && p.quotedKeyAt(i) {
+					goto skipIssue18Logic
+				}
+
 				// Quick check for simple normal case: quote + structural char
 				// For most cases, if quote is followed by , } ], it's the real end
 				// Only need complex logic if comma is NOT followed by quote
@@ -1052,6 +1057,39 @@ func (p *JSONParser) parseString() any {
 		result = strings.TrimRightFunc(result, unicode.IsSpace)
 	}
 	return result
+}
+
+// quotedKeyAt checks if a member starts at the given offset, where the opening quote
+// of its key is. eg: `"key": 1`. The value must start like a JSON value.
+func (p *JSONParser) quotedKeyAt(offset int) bool {
+	quote, _ := p.getByte(offset)
+	i := offset + 1
+	c, b := p.getByte(i)
+	for b && c != quote {
+		if c == '\\' {
+			i++
+		}
+		i++
+		c, b = p.getByte(i)
+	}
+	if !b || i == offset+1 {
+		return false
+	}
+
+	skipSpaces := func() {
+		i++
+		c, b = p.getByte(i)
+		for b && unicode.IsSpace(rune(c)) {
+			i++
+			c, b = p.getByte(i)
+		}
+	}
+	skipSpaces()
+	if !b || c != ':' {
+		return false
+	}
+	skipSpaces()
+	return b && (c == quote || c == '{' || c == '[' || isASCIIDigitOrSign(c) || strings.IndexByte("tfnTFN", c) >= 0)
 }
 
 // isASCIIDigitOrSign returns true for bytes that parseNumber actually accepts:

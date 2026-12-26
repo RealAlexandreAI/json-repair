@@ -325,6 +325,19 @@ func Test_RepairJSON(t *testing.T) {
 			in:   `{"name": "John is "good",hah", "age": 30}`,
 			want: `{"name":"John is \"good\",hah","age":30}`,
 		},
+		// Missing comma after a string value
+		{
+			in:   `{"a": "hi" "b": "x, y" "c": "z"}`,
+			want: `{"a":"hi","b":"x, y","c":"z"}`,
+		},
+		{
+			in:   `[{"a": {"b": "x" "c": "y"} "d": 1}, {'a': 'x' 'b': 'y'}]`,
+			want: `[{"a":{"b":"x","c":"y"},"d":1},{"a":"x","b":"y"}]`,
+		},
+		{
+			in:   `{"a": "say "no" "maybe": q", "b": 1}`,
+			want: `{"a":"say \"no\" \"maybe\": q","b":1}`,
+		},
 		// PR #21: Extra '}' instead of ']' should not lose fields after array
 		{
 			in:   `{"items":[{"query":"smart phone","category":["smartphone"],"boost":{"tags":["flagship","5G","high-performance"],"ageGroup":"young_adult","gender":"male","brand":["Apple","Samsung","Google"],"price":{"min":800,"max":1500}},"filter":{"tags":["premium"],"gender":"male","brand":["Apple","Samsung","Google"],"price":{"min":800}}}}],"size":50}`,
