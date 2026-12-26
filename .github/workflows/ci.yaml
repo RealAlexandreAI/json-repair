@@ -67,6 +67,16 @@ jobs:
           formula=Formula/jsonrepair.rb
           declared=$(sed -n 's/^  version "\(.*\)"$/\1/p' "$formula")
           released=$(gh api repos/RealAlexandreAI/json-repair/releases/latest --jq .tag_name | sed 's/^v//')
+          # GoReleaser commits the updated Formula just after publishing a
+          # release, so a CI run started in between sees a stale Formula.
+          # Give that commit a few minutes to land before failing.
+          attempt=0
+          while [ "$declared" != "$released" ] && [ "$attempt" -lt 12 ]; do
+            echo "Formula declares $declared, latest release is $released; waiting for the GoReleaser Formula commit..."
+            sleep 15
+            attempt=$((attempt + 1))
+            declared=$(gh api repos/RealAlexandreAI/json-repair/contents/Formula/jsonrepair.rb?ref=main --jq .content | base64 -d | tee "$formula" | sed -n 's/^  version "\(.*\)"$/\1/p')
+          done
           if [ "$declared" != "$released" ]; then
             echo "::error::$formula declares $declared but the latest release is $released" >&2
             exit 1
