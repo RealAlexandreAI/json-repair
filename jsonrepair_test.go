@@ -563,6 +563,32 @@ func TestRepairJSONDecodesEscapes(t *testing.T) {
 	}
 }
 
+// The trailing commas make the input invalid, so the parser has to read the numbers.
+func TestRepairJSONKeepsNumbers(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{`{"price":19.99,}`, `{"price":19.99}`},
+		{`[0.1,16777217.5,-2e-7,]`, `[0.1,16777217.5,-2e-7]`},
+		{`{"n":1e+3,}`, `{"n":1000}`},
+		{`[1E+3,2,]`, `[1000,2]`},
+		{`{"id":12345678901234567890,}`, `{"id":12345678901234567890}`},
+		{`{"n":1e400,}`, `{"n":1e400}`},
+		{`{"date":2024-01-02,}`, `{"date":"2024-01-02"}`},
+		{`["a",1/3,1.5.2,]`, `["a","1/3","1.5.2"]`},
+	}
+	for _, tt := range tests {
+		got, err := RepairJSON(tt.in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != tt.want {
+			t.Errorf("RepairJSON(%s) = %v, want %v", tt.in, got, tt.want)
+		}
+	}
+}
+
 // jsonStringsEqual
 //
 //	Description:
