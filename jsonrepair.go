@@ -822,6 +822,11 @@ func (p *JSONParser) parseString() any {
 					goto skipIssue18Logic
 				}
 
+				// The next key has no quotes, or the comma is a trailing one
+				if nextB && nextC == ',' && p.commaEndsMember(i) {
+					goto skipIssue18Logic
+				}
+
 				// Quick check for simple normal case: quote + structural char
 				// For most cases, if quote is followed by , } ], it's the real end
 				// Only need complex logic if comma is NOT followed by quote
@@ -1090,6 +1095,17 @@ func (p *JSONParser) quotedKeyAt(offset int) bool {
 	}
 	skipSpaces()
 	return b && (c == quote || c == '{' || c == '[' || isASCIIDigitOrSign(c) || strings.IndexByte("tfnTFN", c) >= 0)
+}
+
+// commaEndsMember checks if the comma at the given offset, right after a quote, ends
+// the member. eg: `, key: 1`, a trailing `, }` or the end of the input.
+func (p *JSONParser) commaEndsMember(offset int) bool {
+	rest := strings.TrimLeft(p.container[p.index+offset+1:], " \t\r\n")
+	if rest == "" || rest[0] == '}' {
+		return true
+	}
+	end := strings.IndexAny(rest, " \t\r\n,:'\"{}[]")
+	return end > 0 && strings.HasPrefix(strings.TrimLeft(rest[end:], " \t\r\n"), ":")
 }
 
 // isASCIIDigitOrSign returns true for bytes that parseNumber actually accepts:
