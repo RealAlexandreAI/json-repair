@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Keep all letters of non-ASCII keys and values without quotes or in curly
+  quotes, such as `{اسم: 1}`, and read no-break spaces between members as spaces.
 - Repair a missing comma between a string value and the next member, instead of
   adding that member to the string.
 - Keep the precision of decimals and large integers, read exponents such as

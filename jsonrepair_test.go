@@ -563,6 +563,34 @@ func TestRepairJSONDecodesEscapes(t *testing.T) {
 	}
 }
 
+// Keys and values without ASCII quotes must keep every byte of their characters.
+func TestRepairJSONKeepsNonASCIICharacters(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"arabic keys", `{اسم: "علي"}`, `{"اسم":"علي"}`},
+		{"arabic key after a number", `{رقم: 1, عمر: 30}`, `{"رقم":1,"عمر":30}`},
+		{"hebrew", `{שם: דוד, גיל: 30}`, `{"שם":"דוד","גיל":30}`},
+		{"accents", `{à: 1, voilà: 2}`, `{"à":1,"voilà":2}`},
+		{"curly quotes", `{“公司”: “阿里”, “内容”: “x”}`, `{"公司":"阿里","内容":"x"}`},
+		{"no-break spaces", "{\u00a0a: 1\u00a0,\u00a0\"b\": 2}", `{"a":1,"b":2}`},
+		{"comma and colon in the text", `{"a":"مرحبا, اسم: علي","b":1,}`, `{"a":"مرحبا, اسم: علي","b":1}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // The trailing commas make the input invalid, so the parser has to read the numbers.
 func TestRepairJSONKeepsNumbers(t *testing.T) {
 	tests := []struct {
