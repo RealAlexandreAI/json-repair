@@ -589,6 +589,35 @@ func TestRepairJSONKeepsNumbers(t *testing.T) {
 	}
 }
 
+// The quote before a comma ends the string, even if no quoted key follows.
+func TestRepairJSONEndsStringBeforeComma(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"unquoted keys", `{a: "x", b: "y"}`, `{"a":"x","b":"y"}`},
+		{"unquoted keys on lines", "{\n  a: \"x\",\n  b : \"y\"\n}", `{"a":"x","b":"y"}`},
+		{"single quotes", `{a: 'x', b: 'y'}`, `{"a":"x","b":"y"}`},
+		{"key with a dot", `{a: "x", b.c: "y"}`, `{"a":"x","b.c":"y"}`},
+		{"non-ASCII keys", `{名前: "x", 住所: "y"}`, `{"名前":"x","住所":"y"}`},
+		{"trailing comma in a list", `[{"a":"x",},{"a":"y"}]`, `[{"a":"x"},{"a":"y"}]`},
+		{"trailing comma in an object", `{"a":{"b":"x", },"c":"y"}`, `{"a":{"b":"x"},"c":"y"}`},
+		{"quotes in the text", `{a: "the "quick", brown" fox", b: "y"}`, `{"a":"the \"quick\", brown\" fox","b":"y"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // jsonStringsEqual
 //
 //	Description:

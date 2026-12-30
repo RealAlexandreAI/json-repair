@@ -9,6 +9,8 @@
 - Keep the precision of decimals and large integers, read exponents such as
   `1e+3`, and keep text such as `2024-01-02` as a string instead of `0`, when
   the input needs repair.
+- End a string at its closing quote when a key without quotes or a trailing comma
+  follows, instead of adding the quote to the value.
 
 ## v0.0.20
 
