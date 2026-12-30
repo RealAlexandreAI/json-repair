@@ -228,7 +228,7 @@ func (p *JSONParser) parseJSON() any {
 			return p.parseNumber()
 		case !isInMarkers && p.index == 0 && bytes.IndexByte([]byte{'t', 'f', 'n'}, byte(unicode.ToLower(rune(c)))) != -1:
 			return p.parseString()
-		case isInMarkers && (bytes.IndexByte([]byte{'"', '\''}, c) != -1 || unicode.IsLetter(rune(c))):
+		case isInMarkers && (bytes.IndexByte([]byte{'"', '\''}, c) != -1 || isLetter(c)):
 			return p.parseString()
 		case isInMarkers && isASCIIDigitOrSign(c):
 			return p.parseNumber()
@@ -252,7 +252,7 @@ func (p *JSONParser) parenthesizedCanStartValue() bool {
 	offset := 1
 	for {
 		c, ok := p.getByte(offset)
-		if !ok || !unicode.IsSpace(rune(c)) {
+		if !ok || !isSpace(c) {
 			break
 		}
 		offset++
@@ -261,7 +261,7 @@ func (p *JSONParser) parenthesizedCanStartValue() bool {
 	if !ok {
 		return false
 	}
-	return isASCIIDigitOrSign(c) || c == '{' || c == '[' || c == '"' || c == '\'' || unicode.IsLetter(rune(c))
+	return isASCIIDigitOrSign(c) || c == '{' || c == '[' || c == '"' || c == '\'' || isLetter(c)
 }
 
 func (p *JSONParser) topLevelNumberCanStart(c byte) bool {
@@ -278,7 +278,7 @@ func (p *JSONParser) topLevelNumberCanStart(c byte) bool {
 	offset := 1
 	for {
 		next, ok := p.getByte(offset)
-		if !ok || !unicode.IsSpace(rune(next)) {
+		if !ok || !isSpace(next) {
 			return ok && ((next >= '0' && next <= '9') || next == '.')
 		}
 		offset++
@@ -496,7 +496,7 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 					if !nextB {
 						break
 					}
-					if unicode.IsSpace(rune(nextC)) {
+					if isSpace(nextC) {
 						lookahead++
 						continue
 					}
@@ -537,7 +537,7 @@ func (p *JSONParser) parseArrayUntil(closing byte) []any {
 		}
 
 		c, b = p.getByte(0)
-		for b && (unicode.IsSpace(rune(c)) || c == ',') {
+		for b && (isSpace(c) || c == ',') {
 			p.index++
 			c, b = p.getByte(0)
 		}
@@ -615,7 +615,7 @@ func (p *JSONParser) parseString() any {
 		p.rstringDelimiter = 0
 	} else {
 		c, b = p.getByte(0)
-		for b && !isQuoteByte(c) && !unicode.IsLetter(rune(c)) && !isSmartQuoteAt(p.container, p.index, 0) {
+		for b && !isQuoteByte(c) && !isLetter(c) && !isSmartQuoteAt(p.container, p.index, 0) {
 			p.index++
 			c, b = p.getByte(0)
 		}
@@ -639,7 +639,7 @@ func (p *JSONParser) parseString() any {
 
 			lStringDelimiter = '\''
 			rStringDelimiter = '\''
-		case unicode.IsLetter(rune(c)):
+		case isLetter(c):
 
 			if bytes.IndexByte([]byte{'t', 'f', 'n'}, byte(unicode.ToLower(rune(c)))) != -1 &&
 				p.getMarker() != "object_key" {
@@ -675,7 +675,7 @@ func (p *JSONParser) parseString() any {
 		i := 1
 		nextC, nextB := p.getByte(i)
 		// Skip all whitespace characters (space, newline, tab, etc.)
-		for nextB && unicode.IsSpace(rune(nextC)) {
+		for nextB && isSpace(nextC) {
 			i++
 			nextC, nextB = p.getByte(i)
 		}
@@ -730,7 +730,7 @@ func (p *JSONParser) parseString() any {
 		}
 
 		if missingQuotes {
-			if p.getMarker() == "object_key" && (c == ':' || unicode.IsSpace(rune(c))) {
+			if p.getMarker() == "object_key" && (c == ':' || isSpace(c)) {
 				break
 			} else if !p.streamStable && p.getMarker() == "object_value" && bytes.IndexByte([]byte{',', '}'}, c) != -1 {
 
@@ -812,7 +812,7 @@ func (p *JSONParser) parseString() any {
 				nextC, nextB := p.getByte(i)
 
 				// Skip whitespace after the quote
-				for nextB && unicode.IsSpace(rune(nextC)) {
+				for nextB && isSpace(nextC) {
 					i++
 					nextC, nextB = p.getByte(i)
 				}
@@ -839,7 +839,7 @@ func (p *JSONParser) parseString() any {
 							if !checkOk {
 								break
 							}
-							if unicode.IsSpace(rune(checkCh)) {
+							if isSpace(checkCh) {
 								checkIdx++
 								continue
 							}
@@ -878,7 +878,7 @@ func (p *JSONParser) parseString() any {
 					if nc == rStringDelimiter {
 						afterQuote, afterQuoteB := p.getByte(j + 1)
 						k := j + 1
-						for afterQuoteB && unicode.IsSpace(rune(afterQuote)) {
+						for afterQuoteB && isSpace(afterQuote) {
 							k++
 							afterQuote, afterQuoteB = p.getByte(k)
 						}
@@ -901,7 +901,7 @@ func (p *JSONParser) parseString() any {
 							if !checkOk {
 								break
 							}
-							if unicode.IsSpace(rune(checkCh)) {
+							if isSpace(checkCh) {
 								checkPos++
 								continue
 							}
@@ -970,7 +970,7 @@ func (p *JSONParser) parseString() any {
 				checkCommaInObjectValue := true
 				for nextB && bytes.IndexByte([]byte{rStringDelimiter, lStringDelimiter}, nextC) == -1 {
 
-					if unicode.IsLetter(rune(c)) {
+					if isLetter(c) {
 						checkCommaInObjectValue = false
 					}
 
@@ -1039,7 +1039,7 @@ func (p *JSONParser) parseString() any {
 
 	if b && missingQuotes &&
 		p.getMarker() == "object_key" &&
-		unicode.IsSpace(rune(c)) {
+		isSpace(c) {
 		p.skipWhitespaces()
 		ci, bi := p.getByte(0)
 		if !bi || bytes.IndexByte([]byte{':', ','}, ci) == -1 {
@@ -1084,7 +1084,7 @@ func (p *JSONParser) quotedKeyAt(offset int) bool {
 	skipSpaces := func() {
 		i++
 		c, b = p.getByte(i)
-		for b && unicode.IsSpace(rune(c)) {
+		for b && isSpace(c) {
 			i++
 			c, b = p.getByte(i)
 		}
@@ -1122,7 +1122,7 @@ func (p *JSONParser) isCommaSeparatedKey(rollbackIndex int) bool {
 	idx := rollbackIndex - 1
 	for idx >= 0 {
 		c := p.container[idx]
-		if !unicode.IsSpace(rune(c)) {
+		if !isSpace(c) {
 			return c == ','
 		}
 		idx--
@@ -1230,8 +1230,22 @@ func (p *JSONParser) parseBooleanOrNull() any {
 	return ""
 }
 
+// isSpace reports whether c is an ASCII space. The bytes 0x85 and 0xA0 are spaces in
+// Latin-1, but in UTF-8 they are the last byte of letters such as 'م' and 'à'.
+func isSpace(c byte) bool {
+	return c < utf8.RuneSelf && unicode.IsSpace(rune(c))
+}
+
+// isLetter reports whether c is an ASCII letter or the first byte of a non-ASCII character.
+func isLetter(c byte) bool {
+	if c >= utf8.RuneSelf {
+		return utf8.RuneStart(c)
+	}
+	return unicode.IsLetter(rune(c))
+}
+
 func isLiteralBoundary(c byte) bool {
-	return unicode.IsSpace(rune(c)) || bytes.IndexByte([]byte{',', ')', ']', '}'}, c) != -1
+	return isSpace(c) || bytes.IndexByte([]byte{',', ')', ']', '}'}, c) != -1
 }
 
 // isStringBoundary reports whether c can terminate a string value: a comma or
@@ -1244,7 +1258,7 @@ func (p *JSONParser) commaStartsObjectMember() bool {
 	offset := 1
 	for {
 		c, ok := p.getByte(offset)
-		if !ok || !unicode.IsSpace(rune(c)) {
+		if !ok || !isSpace(c) {
 			break
 		}
 		offset++
@@ -1257,7 +1271,7 @@ func (p *JSONParser) commaStartsObjectMember() bool {
 		offset++
 		for {
 			current, exists := p.getByte(offset)
-			if !exists || (!unicode.IsLetter(rune(current)) && !unicode.IsDigit(rune(current)) && current != '_' && current != '-') {
+			if !exists || (!isLetter(current) && !unicode.IsDigit(rune(current)) && current != '_' && current != '-') {
 				break
 			}
 			offset++
@@ -1283,7 +1297,7 @@ func (p *JSONParser) commaStartsObjectMember() bool {
 	} else {
 		for {
 			current, exists := p.getByte(offset)
-			if !exists || (!unicode.IsLetter(rune(current)) && !unicode.IsDigit(rune(current)) && current != '_' && current != '-') {
+			if !exists || (!isLetter(current) && !unicode.IsDigit(rune(current)) && current != '_' && current != '-') {
 				break
 			}
 			offset++
@@ -1291,7 +1305,7 @@ func (p *JSONParser) commaStartsObjectMember() bool {
 	}
 	for {
 		current, exists := p.getByte(offset)
-		if !exists || !unicode.IsSpace(rune(current)) {
+		if !exists || !isSpace(current) {
 			return exists && current == ':'
 		}
 		offset++
@@ -1374,13 +1388,12 @@ func (p *JSONParser) getByte(count int) (byte, bool) {
 //	Description:
 //	receiver p
 func (p *JSONParser) skipWhitespaces() {
-	var c byte
-	var b bool
-	c, b = p.getByte(0)
-
-	for b && unicode.IsSpace(rune(c)) {
-		p.index++
-		c, b = p.getByte(0)
+	for p.index < len(p.container) {
+		r, size := utf8.DecodeRuneInString(p.container[p.index:])
+		if !unicode.IsSpace(r) {
+			break
+		}
+		p.index += size
 	}
 }
 
