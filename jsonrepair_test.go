@@ -636,6 +636,8 @@ func TestRepairJSONKeepsTextWithoutQuotes(t *testing.T) {
 		{"values with a unit in an array", `[10px, 20px]`, `["10px","20px"]`},
 		{"hexadecimal value", `{"id": 3a7f, "b": 1}`, `{"id":"3a7f","b":1}`},
 		{"numbers without spaces", `{a:1,b:2,3:4,5:"1,000"}`, `{"a":1,"b":2,"3":4,"5":"1,000"}`},
+		{"time as the last value", `{"t": 10:30}`, `{"t":10}`},
+		{"more numbers after the last value", `{"p": {"rgb": 255, 0, 0}, "b": 1}`, `{"p":{"rgb":255},"b":1}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

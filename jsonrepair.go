@@ -730,7 +730,7 @@ func (p *JSONParser) parseString() any {
 		}
 
 		if missingQuotes {
-			if p.getMarker() == "object_key" && (c == ':' || isSpace(c)) {
+			if p.getMarker() == "object_key" && (c == ':' || c == '}' || isSpace(c)) {
 				break
 			} else if p.getMarker() == "array" && (c == ',' || c == ']') {
 				break
