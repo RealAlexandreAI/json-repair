@@ -708,6 +708,15 @@ func (p *JSONParser) parseString() any {
 		}
 	}
 
+	// A brace or a comma is text if the string has its own closing quote
+	nextQuote, closes := -1, false
+	hasClosingQuote := func() bool {
+		if !missingQuotes && p.index > nextQuote {
+			nextQuote, closes = p.findClosingQuote(rStringDelimiter)
+		}
+		return closes
+	}
+
 	var rst []byte
 
 	c, b = p.getByte(0)
@@ -720,11 +729,11 @@ func (p *JSONParser) parseString() any {
 			break
 		}
 
-		if !p.streamStable && p.getMarker() == "object_value" && c == ',' && p.commaStartsObjectMember() {
+		if !p.streamStable && p.getMarker() == "object_value" && c == ',' && p.commaStartsObjectMember() && !hasClosingQuote() {
 			p.log("found a comma starting the next object member; closing partial string")
 			break
 		}
-		if !p.streamStable && p.getMarker() == "object_value" && c == '}' {
+		if !p.streamStable && p.getMarker() == "object_value" && c == '}' && !hasClosingQuote() {
 			p.log("found the object closing brace while repairing a partial string")
 			break
 		}
@@ -1062,6 +1071,36 @@ func (p *JSONParser) parseString() any {
 		result = strings.TrimRightFunc(result, unicode.IsSpace)
 	}
 	return result
+}
+
+// findClosingQuote returns the index of the next quote, and whether it closes the string: a comma,
+// a closing bracket, a comment, another member or the end of the input follows it.
+func (p *JSONParser) findClosingQuote(quote byte) (int, bool) {
+	i := 0
+	c, b := p.getByte(i)
+	for b && c != quote {
+		if smartMatch, ok := getSmartQuoteByteAt(p.container, p.index, i); ok && smartMatch == quote {
+			break
+		}
+		if c == '\\' {
+			i++
+		}
+		i++
+		c, b = p.getByte(i)
+	}
+	index := p.index + i
+	if !b {
+		return index, false
+	}
+
+	_, size := utf8.DecodeRuneInString(p.container[index:])
+	i += size
+	c, b = p.getByte(i)
+	for b && isSpace(c) {
+		i++
+		c, b = p.getByte(i)
+	}
+	return index, !b || isStringBoundary(c) || c == '/' || c == quote && p.quotedKeyAt(i)
 }
 
 // quotedKeyAt checks if a member starts at the given offset, where the opening quote

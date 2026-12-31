@@ -13,6 +13,9 @@
   the input needs repair.
 - End a string at its closing quote when a key without quotes or a trailing comma
   follows, instead of adding the quote to the value.
+- Keep braces, and commas followed by a word and a colon, in strings that have a
+  closing quote, such as `"Hello {name}, welcome"`, instead of ending the string
+  there.
 
 ## v0.0.20
 
