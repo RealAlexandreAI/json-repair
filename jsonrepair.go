@@ -615,7 +615,7 @@ func (p *JSONParser) parseString() any {
 		p.rstringDelimiter = 0
 	} else {
 		c, b = p.getByte(0)
-		for b && !isQuoteByte(c) && !isLetter(c) && !isSmartQuoteAt(p.container, p.index, 0) {
+		for b && !isQuoteByte(c) && !p.startsUnquotedText(c) && !isSmartQuoteAt(p.container, p.index, 0) {
 			p.index++
 			c, b = p.getByte(0)
 		}
@@ -639,7 +639,7 @@ func (p *JSONParser) parseString() any {
 
 			lStringDelimiter = '\''
 			rStringDelimiter = '\''
-		case isLetter(c):
+		case p.startsUnquotedText(c):
 
 			if bytes.IndexByte([]byte{'t', 'f', 'n'}, byte(unicode.ToLower(rune(c)))) != -1 &&
 				p.getMarker() != "object_key" {
@@ -739,7 +739,9 @@ func (p *JSONParser) parseString() any {
 		}
 
 		if missingQuotes {
-			if p.getMarker() == "object_key" && (c == ':' || isSpace(c)) {
+			if p.getMarker() == "object_key" && (c == ':' || c == '}' || isSpace(c)) {
+				break
+			} else if p.getMarker() == "array" && (c == ',' || c == ']') {
 				break
 			} else if !p.streamStable && p.getMarker() == "object_value" && bytes.IndexByte([]byte{',', '}'}, c) != -1 {
 
@@ -1182,15 +1184,23 @@ func (p *JSONParser) parseNumber() any {
 	var c byte
 	var b bool
 
+	startIndex := p.index
 	c, b = p.getByte(0)
 
 	isArray := p.getMarker() == "array"
 
-	for b && (bytes.IndexByte(numberChars, c) != -1 && (c != ',' || !isArray) ||
+	for b && (bytes.IndexByte(numberChars, c) != -1 && (c != ',' || !isArray && !p.commaStartsObjectMember()) ||
 		c == '+' && len(rst) > 0 && (rst[len(rst)-1] == 'e' || rst[len(rst)-1] == 'E')) {
 		rst = append(rst, c)
 		p.index++
 		c, b = p.getByte(0)
+	}
+
+	next, _ := utf8.DecodeRuneInString(p.container[p.index:])
+	if unicode.IsLetter(next) && len(p.marker) > 0 && len(rst) > 0 && bytes.IndexByte(rst, ',') == -1 {
+		// Text that starts with a number, such as 10px.
+		p.index = startIndex
+		return p.parseString()
 	}
 
 	if len(rst) > 1 && bytes.IndexByte([]byte{'-', 'e', 'E', '/', ','}, rst[len(rst)-1]) != -1 {
@@ -1281,6 +1291,16 @@ func isLetter(c byte) bool {
 		return utf8.RuneStart(c)
 	}
 	return unicode.IsLetter(rune(c))
+}
+
+// startsUnquotedText reports whether c, the byte at the current position, can start a key or value without quotes.
+func (p *JSONParser) startsUnquotedText(c byte) bool {
+	if c == '-' || c == '.' {
+		c, _ = p.getByte(1)
+	} else if isLetter(c) {
+		return true
+	}
+	return c >= '0' && c <= '9'
 }
 
 func isLiteralBoundary(c byte) bool {
