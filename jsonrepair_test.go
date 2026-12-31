@@ -452,6 +452,38 @@ func Test_RepairJSON(t *testing.T) {
 	}
 }
 
+func TestRepairJSONCodeFencesInStrings(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"array with trailing comma", "[\"```\",1,]", "[\"```\",1]"},
+		{"code sample", "{\"answer\":\"Example:\\n```go\\ntext\\n```\\nDone.\",\"ok\":true,}",
+			"{\"answer\":\"Example:\\n```go\\ntext\\n```\\nDone.\",\"ok\":true}"},
+		{"embedded JSON sample", "{\"answer\":\"```json\\n{\\\"a\\\":1}\\n```\",\"ok\":true,}",
+			"{\"answer\":\"```json\\n{\\\"a\\\":1}\\n```\",\"ok\":true}"},
+		{"curly quotes", "{“example”:“```js\\nabc\\n```”, “done”:1,}",
+			"{\"done\":1,\"example\":\"```js\\nabc\\n```\"}"},
+		{"missing outer closing fence", "```json\n{\"md\":\"Use ``` fences\",\"page\":3}",
+			"{\"md\":\"Use ``` fences\",\"page\":3}"},
+		{"unfinished string in fenced block", "```json\n{\"example\":\"Hello\n```", `{"example":"Hello"}`},
+		{"single quotes and comment", "['```go\\n// sample\\n```', /* comment */ 2]", "[\"```go\\n// sample\\n```\",2]"},
+		{"text after closing fence", "```json\n{\n \"status\": \"ok\"\n}\n```\nSee [1,2]", `{"status":"ok"}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RepairJSON(tc.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tc.want) {
+				t.Errorf("RepairJSON() = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 // The trailing commas make the input invalid, so the parser has to read the arrays.
 func TestRepairJSONKeepsEmptyArrayItems(t *testing.T) {
 	tests := []struct {

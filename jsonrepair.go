@@ -662,13 +662,6 @@ func (p *JSONParser) parseString() any {
 		}
 	}
 
-	// Check for code fence block (```json ... ```) inside a string value
-	if c, b := p.getByte(0); b && c == '`' {
-		if val := p.parseJSONLLMBlock(); val != nil {
-			return val
-		}
-	}
-
 	c, b = p.getByte(0)
 
 	if b && c == lStringDelimiter {
@@ -1369,29 +1362,6 @@ func (p *JSONParser) commaStartsObjectMember() bool {
 		}
 		offset++
 	}
-}
-
-// parseJSONLLMBlock attempts to parse a ```json ... ``` code fence block.
-// Returns the parsed JSON value if successful, or nil if not a valid code fence.
-func (p *JSONParser) parseJSONLLMBlock() any {
-	// Check for ```json prefix (7 bytes)
-	if p.index+7 > len(p.container) {
-		return nil
-	}
-	if p.container[p.index:p.index+7] != "```json" {
-		return nil
-	}
-	// Find closing ```
-	i := p.index + 7
-	for i+3 <= len(p.container) {
-		if p.container[i] == '`' && p.container[i+1] == '`' && p.container[i+2] == '`' {
-			p.index = i + 3
-			p.skipWhitespaces()
-			return p.parseJSON()
-		}
-		i++
-	}
-	return nil
 }
 
 // unicodeEscape decodes the uXXXX escape at the current position, just after

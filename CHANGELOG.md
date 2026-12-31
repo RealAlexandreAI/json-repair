@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Keep Markdown code fences inside strings and the values that follow them
+  when the JSON needs repair.
 - Keep all letters of non-ASCII keys and values without quotes or in curly
   quotes, such as `{اسم: 1}`, and read no-break spaces between members as spaces.
 - End an array item without quotes at the comma or bracket after it, such as in
