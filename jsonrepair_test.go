@@ -646,6 +646,39 @@ func TestRepairJSONEndsStringBeforeComma(t *testing.T) {
 	}
 }
 
+// A brace or a comma inside a string with a closing quote is text.
+func TestRepairJSONKeepsClosedStrings(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"placeholder", `{"prompt":"Hello {name}, welcome","id":1,}`, `{"prompt":"Hello {name}, welcome","id":1}`},
+		{"code", `{'code': 'if (x) { y(); }', 'lang': 'js'}`, `{"code":"if (x) { y(); }","lang":"js"}`},
+		{"brace at the end", `{"a":"{x}","b":1,}`, `{"a":"{x}","b":1}`},
+		{"object in a list", `{"a":[{"b":"{x} y"}],"c":["z"],}`, `{"a":[{"b":"{x} y"}],"c":["z"]}`},
+		{"escaped quote", `{"a":"{x} \"y\" z","b":1,}`, `{"a":"{x} \"y\" z","b":1}`},
+		{"curly quotes", `{“a”: “{x} y”, “b”: 1}`, `{"a":"{x} y","b":1}`},
+		{"missing comma", `{"a":"{x} y" "b":1}`, `{"a":"{x} y","b":1}`},
+		{"missing brace", `{"a":"b {x}"`, `{"a":"b {x}"}`},
+		{"comment", "{\"a\":\"{x}\" // note\n}", `{"a":"{x}"}`},
+		{"comma and colon", `{"a":"Dear Bob, note: call me","b":1,}`, `{"a":"Dear Bob, note: call me","b":1}`},
+		{"no closing quote before a brace", `[{"a":"x}, {"b":"y"}]`, `[{"a":"x"},{"b":"y"}]`},
+		{"no closing quote before a comma", `{"a":"x, "b":"y"}`, `{"a":"x","b":"y"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // jsonStringsEqual
 //
 //	Description:
