@@ -617,6 +617,39 @@ func TestRepairJSONKeepsNumbers(t *testing.T) {
 	}
 }
 
+// Text without quotes ends at the end of its array item, and can start with a digit, as in the Python original.
+func TestRepairJSONKeepsTextWithoutQuotes(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"array", `{"tags": [red, dark green], "b": 1}`, `{"tags":["red","dark green"],"b":1}`},
+		{"array on several lines", "{\"tags\": [\n  red,\n  green\n], \"b\": 1}", `{"tags":["red","green"],"b":1}`},
+		{"array with other values", `[a, "b", 3, true, [c, d], {e: f}]`, `["a","b",3,true,["c","d"],{"e":"f"}]`},
+		{"python dict", `{1: 'a', 2: 'b'}`, `{"1":"a","2":"b"}`},
+		{"nested python dicts", `{'a': {1: 2, 3: {4: None}}}`, `{"a":{"1":2,"3":{"4":null}}}`},
+		{"number after a quoted key", `{"a": 1, 2: "b"}`, `{"a":1,"2":"b"}`},
+		{"decimal and negative keys", `{1.5: 'a', -1: 'b', 1: 'c'}`, `{"1.5":"a","-1":"b","1":"c"}`},
+		{"keys with letters", `{1st: "a", 2nd: "b"}`, `{"1st":"a","2nd":"b"}`},
+		{"values with a unit", `{"w": 10px, "h": -5px}`, `{"w":"10px","h":"-5px"}`},
+		{"values with a unit in an array", `[10px, 20px]`, `["10px","20px"]`},
+		{"hexadecimal value", `{"id": 3a7f, "b": 1}`, `{"id":"3a7f","b":1}`},
+		{"numbers without spaces", `{a:1,b:2,3:4,5:"1,000"}`, `{"a":1,"b":2,"3":4,"5":"1,000"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // The quote before a comma ends the string, even if no quoted key follows.
 func TestRepairJSONEndsStringBeforeComma(t *testing.T) {
 	tests := []struct {

@@ -6,6 +6,10 @@
 
 - Keep all letters of non-ASCII keys and values without quotes or in curly
   quotes, such as `{اسم: 1}`, and read no-break spaces between members as spaces.
+- End an array item without quotes at the comma or bracket after it, such as in
+  `{"tags": [red, green], "b": 1}`, instead of adding the rest of the document.
+- Keep keys and values without quotes that start with a digit, such as in
+  `{1: 'a', 2: 'b'}` and `{"w": 10px}`.
 - Repair a missing comma between a string value and the next member, instead of
   adding that member to the string.
 - Keep the precision of decimals and large integers, read exponents such as
