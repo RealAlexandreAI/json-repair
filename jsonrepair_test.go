@@ -623,6 +623,44 @@ func TestRepairJSONKeepsNonASCIICharacters(t *testing.T) {
 	}
 }
 
+// Curly quotes and full-width punctuation in a quoted string are text. The
+// input needs repair for another reason.
+func TestRepairJSONKeepsPunctuationInStrings(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"full-width punctuation", `{"text": "你好，世界：［1］｛a｝；", "ok": True}`, `{"text":"你好，世界：［1］｛a｝；","ok":true}`},
+		{"curly quotes", `{"text": "他说“你好”，然后走了。", "ok": true,}`, `{"text":"他说“你好”，然后走了。","ok":true}`},
+		{"curly quotes in english", `{"text": "She said “hello” to me", "ok": True}`, `{"text":"She said “hello” to me","ok":true}`},
+		{"only a quotation", `["“a”，“b”", "”",]`, `["“a”，“b”","”"]`},
+		{"curly apostrophe", `{'text': 'It’s fine', 'ok': 1}`, `{"text":"It’s fine","ok":1}`},
+		{"braces after a quotation", `{"text": "“{name}”, {x}", "ok": 1,}`, `{"text":"“{name}”, {x}","ok":1}`},
+		{"keys", `{"甲，乙": 1, "“丙”": 2,}`, `{"甲，乙":1,"“丙”":2}`},
+		{"escaped quote", `{"text": "\"甲\"，乙",}`, `{"text":"\"甲\"，乙"}`},
+		{"cut off", `{"text": "他说“你好”，然后`, `{"text":"他说“你好”，然后"}`},
+		{"curly quotes as delimiters", `{“text”： “你好，世界”， “b”： 2}`, `{"text":"你好，世界","b":2}`},
+		{"full-width structure", `｛"a"： "甲，乙"， "b"： ［1， "丙：丁"］｝`, `{"a":"甲，乙","b":[1,"丙：丁"]}`},
+		{"mixed quotes", `{"a”： "甲”， "b"： “乙"}`, `{"a":"甲","b":"乙"}`},
+		{"missing quote before a comma", `{"a"： "甲， "b"： 1}`, `{"a":"甲","b":1}`},
+		{"missing quote before a brace", `｛"a"： "甲｝`, `{"a":"甲"}`},
+		{"missing opening quote", `［甲"］`, `["甲"]`},
+		{"apostrophe before the document", `Here's the JSON： ｛'a'： '甲，乙'｝`, `{"a":"甲，乙"}`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := RepairJSON(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tt.want) {
+				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 // The trailing commas make the input invalid, so the parser has to read the numbers.
 func TestRepairJSONKeepsNumbers(t *testing.T) {
 	tests := []struct {

@@ -115,7 +115,7 @@ flowchart LR
   guide --> out
 ```
 
-`normalize` 去掉 ` ```json ` 代码围栏、`//`、`/* */` 和 `#` 注释，并把全角括号、冒号、逗号、分号换成 ASCII。引号变体由解析器识别，不做整段替换。已经合法的 JSON 只做紧凑化后原样返回；只有输入不是合法 JSON，或设置了 `SkipJSONValidation` 时，才会走解析器。
+`normalize` 去掉 ` ```json ` 代码围栏、`//`、`/* */` 和 `#` 注释，并把字符串之外的全角括号、冒号、逗号、分号换成 ASCII。引号变体由解析器识别，不做整段替换。已经合法的 JSON 只做紧凑化后原样返回；只有输入不是合法 JSON，或设置了 `SkipJSONValidation` 时，才会走解析器。
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

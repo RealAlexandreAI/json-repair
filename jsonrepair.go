@@ -602,7 +602,7 @@ func (p *JSONParser) emptyStringValueAt(start int) bool {
 //	return any
 func (p *JSONParser) parseString() any {
 
-	var missingQuotes, doubledQuotes = false, false
+	var missingQuotes, doubledQuotes, asciiQuotes = false, false, false
 	var lStringDelimiter, rStringDelimiter byte = '"', '"'
 
 	var c byte
@@ -659,6 +659,7 @@ func (p *JSONParser) parseString() any {
 
 		if !missingQuotes && !smartQuoteHandled {
 			p.index++
+			asciiQuotes = true
 		}
 	}
 
@@ -701,11 +702,18 @@ func (p *JSONParser) parseString() any {
 		}
 	}
 
+	// Curly quotes are text if the string has ASCII quotes
+	var text *quotedText
+	if asciiQuotes {
+		text = &quotedText{quote: rStringDelimiter, ascii: true, next: p.index - 1}
+	}
+
 	// A brace or a comma is text if the string has its own closing quote
 	nextQuote, closes := -1, false
 	hasClosingQuote := func() bool {
 		if !missingQuotes && p.index > nextQuote {
-			nextQuote, closes = p.findClosingQuote(rStringDelimiter)
+			curlyQuotes := text == nil || !text.hasASCIIEnd(p.container, p.index)
+			nextQuote, closes = p.findClosingQuote(rStringDelimiter, curlyQuotes)
 		}
 		return closes
 	}
@@ -716,7 +724,8 @@ func (p *JSONParser) parseString() any {
 
 	for b && c != rStringDelimiter {
 		// Position 4: Check for smart/typographic quote that matches closing delimiter
-		if smartMatch, ok := getSmartQuoteByteAt(p.container, p.index, 0); ok && smartMatch == rStringDelimiter {
+		if smartMatch, ok := getSmartQuoteByteAt(p.container, p.index, 0); ok && smartMatch == rStringDelimiter &&
+			(text == nil || text.endsAt(p.container, p.index)) {
 			_, sz := utf8.DecodeRuneInString(p.container[p.index:])
 			p.index += sz
 			break
@@ -1070,11 +1079,11 @@ func (p *JSONParser) parseString() any {
 
 // findClosingQuote returns the index of the next quote, and whether it closes the string: a comma,
 // a closing bracket, a comment, another member or the end of the input follows it.
-func (p *JSONParser) findClosingQuote(quote byte) (int, bool) {
+func (p *JSONParser) findClosingQuote(quote byte, curlyQuotes bool) (int, bool) {
 	i := 0
 	c, b := p.getByte(i)
 	for b && c != quote {
-		if smartMatch, ok := getSmartQuoteByteAt(p.container, p.index, i); ok && smartMatch == quote {
+		if smartMatch, ok := getSmartQuoteByteAt(p.container, p.index, i); curlyQuotes && ok && smartMatch == quote {
 			break
 		}
 		if c == '\\' {
