@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Treat smart quotes as string delimiters only at the start of a key or value,
+  keeping apostrophes inside unquoted text such as `Don’t`.
 - Keep Markdown code fences inside strings and the values that follow them
   when the JSON needs repair.
 - Keep all letters of non-ASCII keys and values without quotes or in curly

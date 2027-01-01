@@ -3,6 +3,7 @@ package jsonrepair
 import (
 	"encoding/json"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -118,6 +119,7 @@ func stripCodeFencesAndComments(s string) string {
 	i := 0
 	inString := false
 	var stringDelim byte
+	inUnquoted := false
 
 	for i < len(s) {
 		// The last fence can be part of a Markdown example in a string.
@@ -146,9 +148,10 @@ func stripCodeFencesAndComments(s string) string {
 				if j >= len(s) || j == closingFence || isStringBoundary(s[j]) ||
 					s[j] == ':' || s[j] == stringDelim {
 					inString = false
+					inUnquoted = false
 				}
 			}
-		case isQuoteByte(quote):
+		case isQuoteByte(quote) && (c < utf8.RuneSelf || !inUnquoted):
 			inString = true
 			stringDelim = quote
 		case c == '/' && i+1 < len(s) && s[i+1] == '/':
@@ -172,6 +175,19 @@ func stripCodeFencesAndComments(s string) string {
 				i++
 			}
 			continue
+		default:
+			// The first letter or digit starts a key or value without quotes.
+			// Spaces and line breaks don't end it; structural characters do.
+			// Smart quotes inside such text are content, like the apostrophe in Don’t.
+			r, _ := utf8.DecodeRuneInString(s[i:])
+			switch {
+			case r == '{' || r == '[' || r == '(' || r == ':' || r == ',' || r == ';' ||
+				r == '}' || r == ']' || r == ')':
+				inUnquoted = false
+			case unicode.IsSpace(r) || r == '\uFEFF':
+			case isLetter(c) || isASCIIDigitOrSign(c):
+				inUnquoted = true
+			}
 		}
 
 		sb.WriteString(s[i : i+width])
