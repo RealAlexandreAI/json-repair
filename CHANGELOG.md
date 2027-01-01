@@ -8,6 +8,9 @@
   keeping apostrophes inside unquoted text such as `Don’t`.
 - Keep Markdown code fences inside strings and the values that follow them
   when the JSON needs repair.
+- Keep curly quotes and full-width punctuation in quoted strings, such as in
+  `{"text": "他说“你好”，然后走了。",}`, instead of ending the string at the
+  first curly quote and replacing `，` with `,`.
 - Keep all letters of non-ASCII keys and values without quotes or in curly
   quotes, such as `{اسم: 1}`, and read no-break spaces between members as spaces.
 - End an array item without quotes at the comma or bracket after it, such as in

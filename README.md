@@ -116,7 +116,7 @@ flowchart LR
   guide --> out
 ```
 
-`normalize` strips ` ```json ` fences, `//`, `/* */`, and `#` comments, and maps full-width brackets, colons, commas, and semicolons to ASCII. Quote variants are recognized by the parser, not rewritten in a blanket pass. Already-valid JSON is compacted and returned unchanged; the parser runs only when the input is not valid JSON, or when `SkipJSONValidation` is set.
+`normalize` strips ` ```json ` fences, `//`, `/* */`, and `#` comments, and maps full-width brackets, colons, commas, and semicolons outside of strings to ASCII. Quote variants are recognized by the parser, not rewritten in a blanket pass. Already-valid JSON is compacted and returned unchanged; the parser runs only when the input is not valid JSON, or when `SkipJSONValidation` is set.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
