@@ -452,6 +452,38 @@ func Test_RepairJSON(t *testing.T) {
 	}
 }
 
+func TestRepairJSONCodeFencesInStrings(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"array with trailing comma", "[\"```\",1,]", "[\"```\",1]"},
+		{"code sample", "{\"answer\":\"Example:\\n```go\\ntext\\n```\\nDone.\",\"ok\":true,}",
+			"{\"answer\":\"Example:\\n```go\\ntext\\n```\\nDone.\",\"ok\":true}"},
+		{"embedded JSON sample", "{\"answer\":\"```json\\n{\\\"a\\\":1}\\n```\",\"ok\":true,}",
+			"{\"answer\":\"```json\\n{\\\"a\\\":1}\\n```\",\"ok\":true}"},
+		{"curly quotes", "{“example”:“```js\\nabc\\n```”, “done”:1,}",
+			"{\"done\":1,\"example\":\"```js\\nabc\\n```\"}"},
+		{"missing outer closing fence", "```json\n{\"md\":\"Use ``` fences\",\"page\":3}",
+			"{\"md\":\"Use ``` fences\",\"page\":3}"},
+		{"unfinished string in fenced block", "```json\n{\"example\":\"Hello\n```", `{"example":"Hello"}`},
+		{"single quotes and comment", "['```go\\n// sample\\n```', /* comment */ 2]", "[\"```go\\n// sample\\n```\",2]"},
+		{"text after closing fence", "```json\n{\n \"status\": \"ok\"\n}\n```\nSee [1,2]", `{"status":"ok"}`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RepairJSON(tc.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tc.want) {
+				t.Errorf("RepairJSON() = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 // The trailing commas make the input invalid, so the parser has to read the arrays.
 func TestRepairJSONKeepsEmptyArrayItems(t *testing.T) {
 	tests := []struct {
@@ -711,6 +743,67 @@ func TestRepairJSONKeepsClosedStrings(t *testing.T) {
 				t.Errorf("RepairJSON() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+// Smart quotes open strings only at the start of a key or value. Inside text
+// without quotes they are content and must not hide comments or outer fences.
+func TestRepairJSONSmartQuoteDelimiters(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"apostrophe before line comment", "{a: Don’t worry, b: // comment\n 2}", "{\"a\":\"Don’t worry\",\"b\":2}"},
+		{"apostrophe in outer code block", "```json\n{a: Don’t worry, b: 1}\n```\nSee [1,2]", "{\"a\":\"Don’t worry\",\"b\":1}"},
+		{"apostrophes before block comment", "{a: Don’t and won’t, b: /* comment */ 2}", "{\"a\":\"Don’t and won’t\",\"b\":2}"},
+		{"apostrophe before hash comment", "{a: Don’t worry, b: # comment\n 2}", "{\"a\":\"Don’t worry\",\"b\":2}"},
+		{"plural possessive", "{a: the users’, b: // comment\n 2}", "{\"a\":\"the users’\",\"b\":2}"},
+		{"apostrophe in key", "{user’s: value, b: // comment\n 2}", "{\"user’s\":\"value\",\"b\":2}"},
+		{"apostrophe in array", "[Don’t worry, 2, // comment\n 3]", "[\"Don’t worry\",2,3]"},
+		{"text starting with digits", "{a: 10px don’t, b: /* comment */ 2}", "{\"a\":\"10px don’t\",\"b\":2}"},
+		{"opening single quote inside text", "{a: rock ‘n roll, b: // comment\n 2}", "{\"a\":\"rock ‘n roll\",\"b\":2}"},
+		{"full-width apostrophe inside text", "{a: Don＇t worry, b: // comment\n 2}", "{\"a\":\"Don＇t worry\",\"b\":2}"},
+		{"apostrophes on several lines", "{a: Don’t\nworry’s, b: // comment\n 2}", "{\"a\":\"Don’t\\nworry’s\",\"b\":2}"},
+		{"comment inside unquoted text", "{a: hello /* note ‘ */ don’t, b: // comment\n 2}", "{\"a\":\"hello  don’t\",\"b\":2}"},
+		{"quoted string after apostrophe", "```json\n{a: Don’t, b: “Use ``` // keep”, c: # remove\n 3}\n```\nSee [1,2]", "{\"a\":\"Don’t\",\"b\":\"Use ``` // keep\",\"c\":3}"},
+		{"stray double quote inside text", "```json\n{a: hello”, b: // comment\n 2}\n```\nSee [1,2]", "{\"a\":\"hello\",\"b\":2}"},
+		{"curly delimiters: double", "```json\n{“a”: /* remove */ “// line /* block */ # hash ```”, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"curly delimiters: single", "```json\n{‘a’: /* remove */ ‘// line /* block */ # hash ```’, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"curly delimiters: German", "```json\n{„a“: /* remove */ „// line /* block */ # hash ```“, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"curly delimiters: full-width double", "```json\n{＂a＂: /* remove */ ＂// line /* block */ # hash ```＂, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"curly delimiters: full-width single", "```json\n{＇a＇: /* remove */ ＇// line /* block */ # hash ```＇, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"curly delimiters: reversed single", "```json\n{’a‘: /* remove */ ’// line /* block */ # hash ```‘, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"curly delimiters: reversed double", "```json\n{”a“: /* remove */ ”// line /* block */ # hash ```“, b: // remove\n 2}\n```\nSee [1,2]", "{\"a\":\"// line /* block */ # hash ```\",\"b\":2}"},
+		{"opening quotes after comments", "{a: // note ‘\n /* note ’ */ ‘x // keep’, c: // remove\n 2}", "{\"a\":\"x // keep\",\"c\":2}"},
+		{"opening quotes in nested arrays", "{a: [‘x // keep’, [“y /* keep */”]],}", "{\"a\":[\"x // keep\",[\"y /* keep */\"]]}"},
+		{"opening quotes in parentheses", "(‘x // keep’, “y /* keep */”,)", "[\"x // keep\",\"y /* keep */\"]"},
+		{"opening quotes after quoted values without commas", "{\"a\": \"x\" “b”: “y // keep” “c”: 1}", "{\"a\":\"x\",\"b\":\"y // keep\",\"c\":1}"},
+		{"opening quotes after containers without commas", "{a: {b: c} “d”: “y // keep”, e: [f] ‘g’: ‘z # keep’}", "{\"a\":{\"b\":\"c\"},\"d\":\"y // keep\",\"e\":[\"f\"],\"g\":\"z # keep\"}"},
+		{"quoted key on the next line", "{\na: hello\n“b”: “y # keep”\n}", "{\"a\":\"hello\",\"b\":\"y # keep\"}"},
+		{"full-width punctuation", "｛‘a’：‘x // keep’，‘b’：Don’t，c：# remove\n 2｝", "{\"a\":\"x // keep\",\"b\":\"Don’t\",\"c\":2}"},
+		{"empty quoted strings", "{a: ‘‘, b: “”, c: // remove\n 2}", "{\"a\":\"\",\"b\":\"\",\"c\":2}"},
+		{"mixed delimiters", "{a: \"x // keep”, b: ‘y /* keep', c: // remove\n 3}", "{\"a\":\"x // keep\",\"b\":\"y /* keep\",\"c\":3}"},
+		{"unfinished quoted string before final fence", "```json\n{a: Don’t, b: ‘unfinished // keep\n```", "{\"a\":\"Don’t\",\"b\":\"unfinished // keep\"}"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := RepairJSON(tc.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !jsonStringsEqual(got, tc.want) {
+				t.Errorf("RepairJSON(%q) = %s, want %s", tc.in, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestNormalizeInputSmartQuotesAfterUnicodeSpaces(t *testing.T) {
+	in := "{a:\u00a0‘x // keep’, b:\u3000“y # keep”, c: // remove\n 2}"
+	want := "{a:\u00a0‘x // keep’, b:\u3000“y # keep”, c: \n 2}"
+	if got := normalizeInput(in); got != want {
+		t.Errorf("normalizeInput(%q) = %q, want %q", in, got, want)
 	}
 }
 

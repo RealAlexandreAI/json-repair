@@ -3,6 +3,7 @@ package jsonrepair
 import (
 	"encoding/json"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -26,16 +27,7 @@ func normalizeInput(src string) string {
 		return src
 	}
 
-	// Step 1: Normalize full-width structural characters
-	src = normalizePunctuation(src)
-
-	// Step 2: Strip code fences
-	src = stripCodeFences(src)
-
-	// Step 3: Strip comments
-	src = stripComments(src)
-
-	return src
+	return stripCodeFencesAndComments(normalizePunctuation(src))
 }
 
 // normalizePunctuation replaces full-width punctuation with ASCII equivalents.
@@ -83,7 +75,7 @@ func isSmartDoubleQuote(r rune) bool {
 	return r == '\u201c' || // " LEFT DOUBLE QUOTATION MARK
 		r == '\u201d' || // " RIGHT DOUBLE QUOTATION MARK
 		r == '\u201e' || // „ DOUBLE LOW-9 QUOTATION MARK
-		r == '\uff02'   // ＂ FULLWIDTH QUOTATION MARK
+		r == '\uff02' // ＂ FULLWIDTH QUOTATION MARK
 }
 
 // isSmartSingleQuote returns true if the rune is a typographic/curly single quote
@@ -91,7 +83,7 @@ func isSmartDoubleQuote(r rune) bool {
 func isSmartSingleQuote(r rune) bool {
 	return r == '\u2018' || // ' LEFT SINGLE QUOTATION MARK
 		r == '\u2019' || // ' RIGHT SINGLE QUOTATION MARK
-		r == '\uff07'   // ＇ FULLWIDTH APOSTROPHE
+		r == '\uff07' // ＇ FULLWIDTH APOSTROPHE
 }
 
 // asciiQuoteForSmart maps a smart quote rune to its ASCII equivalent byte.
@@ -106,9 +98,9 @@ func asciiQuoteForSmart(r rune) byte {
 	return 0
 }
 
-// stripCodeFences removes ```json ... ``` wrappers that LLMs commonly
-// wrap their JSON output in. Handles both prefix and suffix fences.
-func stripCodeFences(s string) string {
+// stripCodeFencesAndComments removes Markdown wrappers and comments while
+// keeping their content inside string literals.
+func stripCodeFencesAndComments(s string) string {
 	s = strings.TrimSpace(s)
 
 	// Strip leading fence: ```json, ```, ```JSON, etc.
@@ -119,72 +111,56 @@ func stripCodeFences(s string) string {
 		}
 	}
 
-	// Strip trailing fence
-	if idx := strings.LastIndex(s, "```"); idx >= 0 {
-		s = s[:idx]
-	}
-
-	return strings.TrimSpace(s)
-}
-
-// stripComments removes C-style and hash comments from JSON-like input.
-// Preserves content inside string literals.
-// Uses a heuristic: a quote is only treated as a string delimiter if
-// followed by a structural character (, } ] :), a space then structural,
-// or another matching quote (for empty strings / doubled quotes).
-// This avoids breaking strings with unescaped quotes inside (Issue #18).
-func stripComments(s string) string {
+	s = strings.TrimSpace(s)
+	closingFence := strings.LastIndex(s, "```")
 	var sb strings.Builder
 	sb.Grow(len(s))
 
 	i := 0
 	inString := false
 	var stringDelim byte
+	inUnquoted := false
 
 	for i < len(s) {
+		// The last fence can be part of a Markdown example in a string.
+		// A fence at the very end can still close a block with a missing quote.
+		if i == closingFence && (!inString || i+3 == len(s)) {
+			return strings.TrimSpace(sb.String())
+		}
 		c := s[i]
 
-		// Inside a string — copy verbatim, handle escapes
-		if inString {
-			sb.WriteByte(c)
+		quote, width := c, 1
+		if c >= utf8.RuneSelf {
+			r, size := utf8.DecodeRuneInString(s[i:])
+			quote, width = asciiQuoteForSmart(r), size
+		}
+
+		switch {
+		case inString:
 			if c == '\\' && i+1 < len(s) {
-				i++
-				sb.WriteByte(s[i])
-			} else if c == stringDelim {
-				// Lookahead: only end string if followed by structural or matching quote
-				j := i + 1
-				for j < len(s) && s[j] == ' ' {
+				width++
+			} else if quote == stringDelim {
+				// An unescaped quote in the text need not end the string.
+				j := i + width
+				for j < len(s) && isSpace(s[j]) {
 					j++
 				}
-				if j >= len(s) || s[j] == ',' || s[j] == '}' || s[j] == ']' ||
+				if j >= len(s) || j == closingFence || isStringBoundary(s[j]) ||
 					s[j] == ':' || s[j] == stringDelim {
 					inString = false
+					inUnquoted = false
 				}
 			}
-			i++
-			continue
-		}
-
-		// Start of string
-		if c == '"' || c == '\'' {
+		case isQuoteByte(quote) && (c < utf8.RuneSelf || !inUnquoted):
 			inString = true
-			stringDelim = c
-			sb.WriteByte(c)
-			i++
-			continue
-		}
-
-		// Line comment: //
-		if c == '/' && i+1 < len(s) && s[i+1] == '/' {
+			stringDelim = quote
+		case c == '/' && i+1 < len(s) && s[i+1] == '/':
 			i += 2
 			for i < len(s) && s[i] != '\n' && s[i] != '\r' {
 				i++
 			}
 			continue
-		}
-
-		// Block comment: /* ... */
-		if c == '/' && i+1 < len(s) && s[i+1] == '*' {
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
 			i += 2
 			for i < len(s)-1 {
 				if s[i] == '*' && s[i+1] == '/' {
@@ -194,18 +170,28 @@ func stripComments(s string) string {
 				i++
 			}
 			continue
-		}
-
-		// Hash comment: # ...
-		if c == '#' {
+		case c == '#':
 			for i < len(s) && s[i] != '\n' && s[i] != '\r' {
 				i++
 			}
 			continue
+		default:
+			// The first letter or digit starts a key or value without quotes.
+			// Spaces and line breaks don't end it; structural characters do.
+			// Smart quotes inside such text are content, like the apostrophe in Don’t.
+			r, _ := utf8.DecodeRuneInString(s[i:])
+			switch {
+			case r == '{' || r == '[' || r == '(' || r == ':' || r == ',' || r == ';' ||
+				r == '}' || r == ']' || r == ')':
+				inUnquoted = false
+			case unicode.IsSpace(r) || r == '\uFEFF':
+			case isLetter(c) || isASCIIDigitOrSign(c):
+				inUnquoted = true
+			}
 		}
 
-		sb.WriteByte(c)
-		i++
+		sb.WriteString(s[i : i+width])
+		i += width
 	}
 
 	return sb.String()
